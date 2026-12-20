@@ -10,6 +10,8 @@ import {
   parseInput,
   reindexAll,
   updateEntry,
+  listRevisions,
+  restoreRevision,
 } from "./entries.ts";
 
 import { savePhoto, servePhoto } from "./photos.ts";
@@ -57,6 +59,16 @@ app.put("/api/entries/:id", async (c) => {
   const input = parseInput(await c.req.json().catch(() => null));
   const entry = await updateEntry(c.env.DB, c.req.param("id"), input);
   return entry ? c.json(entry) : c.json({ error: "找不到這篇筆記" }, 404);
+});
+
+// 舊版本：列出、復原
+app.get("/api/entries/:id/revisions", async (c) =>
+  c.json({ revisions: await listRevisions(c.env.DB, c.req.param("id")) }),
+);
+
+app.post("/api/entries/:id/revisions/:revision/restore", async (c) => {
+  const entry = await restoreRevision(c.env.DB, c.req.param("id"), Number(c.req.param("revision")));
+  return entry ? c.json(entry) : c.json({ error: "找不到這個版本" }, 404);
 });
 
 app.delete("/api/entries/:id", async (c) => {

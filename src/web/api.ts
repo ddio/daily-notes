@@ -6,6 +6,7 @@ export type Entry = {
   updated_at: string;
   tags: string[];
 };
+export type Revision = { id: number; occurred_at: string; body: string; tags: string[]; saved_at: string };
 export type TagCount = { name: string; count: number };
 export type EntryInput = { body: string; occurred_at: string | null; tags: string[] };
 
@@ -34,6 +35,10 @@ export function listEntries(opts: { q?: string; tag?: string; before?: string })
 export const createEntry = (input: EntryInput) => request<Entry>("/api/entries", json("POST", input));
 export const updateEntry = (id: string, input: EntryInput) => request<Entry>(`/api/entries/${id}`, json("PUT", input));
 export const deleteEntry = (id: string) => request<{ ok: true }>(`/api/entries/${id}`, { method: "DELETE" });
+export const listRevisions = (id: string) =>
+  request<{ revisions: Revision[] }>(`/api/entries/${id}/revisions`).then((r) => r.revisions);
+export const restoreRevision = (id: string, revision: number) =>
+  request<Entry>(`/api/entries/${id}/revisions/${revision}/restore`, { method: "POST" });
 export const listTags = () => request<{ tags: TagCount[] }>("/api/tags").then((r) => r.tags);
 
 export const uploadPhoto = (blob: Blob) =>

@@ -194,9 +194,46 @@ export async function createEntry(db: D1Database, input: EntryInput): Promise<En
   return (await getEntry(db, id))!;
 }
 
+/** 每篇筆記保留幾份舊版本 */
+export const REVISIONS_KEPT = 3;
+
+export type Revision = { id: number; occurred_at: string; body: string; tags: string[]; saved_at: string };
+
+/** 內文、時間、標籤都一樣就算沒變。標籤不分順序與大小寫。 */
+export function sameContent(
+  a: { body: string; occurred_at: string; tags: string[] },
+  b: { body: string; occurred_at: string; tags: string[] },
+): boolean {
+  const key = (tags: string[]) =>
+    tags
+      .map((t) => t.toLowerCase())
+      .sort()
+      .join("\n");
+  return (
+    a.body === b.body &&
+    new Date(a.occurred_at).getTime() === new Date(b.occurred_at).getTime() &&
+    key(a.tags) === key(b.tags)
+  );
+}
+
+/** 更新筆記。內容真的有變才寫入，並把改之前的樣子存成一份舊版本。 */
 export async function updateEntry(db: D1Database, id: string, input: EntryInput): Promise<Entry | null> {
-  if (!(await getEntry(db, id))) return null;
+  const current = await getEntry(db, id);
+  if (!current) return null;
+  if (sameContent(current, input)) return current;
   await db.batch([
+    db
+      .prepare(
+        `INSERT INTO entry_revisions (entry_id, occurred_at, body, tags, saved_at) VALUES (?1, ?2, ?3, ?4, ?5)`,
+      )
+      .bind(id, current.occurred_at, current.body, JSON.stringify(current.tags), current.updated_at),
+    db
+      .prepare(
+        `DELETE FROM entry_revisions
+          WHERE entry_id = ?1
+            AND id NOT IN (SELECT id FROM entry_revisions WHERE entry_id = ?1 ORDER BY id DESC LIMIT ?2)`,
+      )
+      .bind(id, REVISIONS_KEPT),
     db
       .prepare(`UPDATE entries SET occurred_at = ?2, body = ?3, updated_at = ?4 WHERE id = ?1`)
       .bind(id, input.occurred_at, input.body, new Date().toISOString()),
@@ -205,6 +242,24 @@ export async function updateEntry(db: D1Database, id: string, input: EntryInput)
     ...reindexStatements(db, id),
   ]);
   return getEntry(db, id);
+}
+
+/** 一篇筆記的舊版本，新的在前。 */
+export async function listRevisions(db: D1Database, id: string): Promise<Revision[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, occurred_at, body, tags, saved_at FROM entry_revisions WHERE entry_id = ?1 ORDER BY id DESC LIMIT ?2`,
+    )
+    .bind(id, REVISIONS_KEPT)
+    .all<Omit<Revision, "tags"> & { tags: string }>();
+  return results.map((r) => ({ ...r, tags: JSON.parse(r.tags) as string[] }));
+}
+
+/** 復原成某個舊版本。走一般的更新流程，所以復原前的樣子也會被存成舊版本，復原本身可以再反悔。 */
+export async function restoreRevision(db: D1Database, id: string, revisionId: number): Promise<Entry | null> {
+  const revision = (await listRevisions(db, id)).find((r) => r.id === revisionId);
+  if (!revision) return null;
+  return updateEntry(db, id, { body: revision.body, occurred_at: revision.occurred_at, tags: revision.tags });
 }
 
 /** 軟刪除：只標記時間，內容與照片都保留。 */

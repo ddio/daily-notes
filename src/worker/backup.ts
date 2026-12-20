@@ -18,11 +18,12 @@ export type Export = {
     tags: string[];
     body: string;
   }[];
+  revisions: { entry_id: string; occurred_at: string; body: string; tags: string[]; saved_at: string }[];
   photos: { key: string; mime: string; size: number; created_at: string; keywords: string | null }[];
 };
 
 export async function buildExport(db: D1Database): Promise<Export> {
-  const [entries, tags, photos] = await db.batch([
+  const [entries, tags, photos, revisions] = await db.batch([
     db.prepare(
       `SELECT id, occurred_at, created_at, updated_at, deleted_at, body FROM entries ORDER BY occurred_at, id`,
     ),
@@ -30,6 +31,7 @@ export async function buildExport(db: D1Database): Promise<Export> {
       `SELECT et.entry_id, t.name FROM entry_tags et JOIN tags t ON t.id = et.tag_id ORDER BY t.name`,
     ),
     db.prepare(`SELECT key, mime, size, created_at, keywords FROM photos ORDER BY created_at, key`),
+    db.prepare(`SELECT entry_id, occurred_at, body, tags, saved_at FROM entry_revisions ORDER BY id`),
   ]);
 
   const tagsByEntry = new Map<string, string[]>();
@@ -51,6 +53,10 @@ export async function buildExport(db: D1Database): Promise<Export> {
       deleted_at: e.deleted_at,
       tags: tagsByEntry.get(e.id) ?? [],
       body: e.body,
+    })),
+    revisions: (revisions.results as (Omit<Export["revisions"][number], "tags"> & { tags: string })[]).map((r) => ({
+      ...r,
+      tags: JSON.parse(r.tags) as string[],
     })),
     photos: photos.results as Export["photos"],
   };

@@ -644,3 +644,57 @@ button.expand {
 .prose li > p {
   margin: 0;
 }
+
+/* 編輯對話框裡的說明與舊版本 */
+.hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.revisions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.revisions ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.revision {
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+}
+
+.revision:hover,
+.revision.selected {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-dark);
+}
+
+.revision-preview {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f3f8f4;
+}
+
+.revision-preview .prose {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.revision-preview .primary {
+  margin-top: 10px;
+}

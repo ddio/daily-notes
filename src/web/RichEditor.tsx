@@ -82,7 +82,7 @@ export const RichEditor = forwardRef<RichEditorHandle, Props>(function RichEdito
   useImperativeHandle(ref, () => ({
     focus: () => editor.current?.commands.focus("end"),
     insertImage: (src) => editor.current?.chain().focus().setImage({ src }).run(),
-    setMarkdown: (markdown) => editor.current?.commands.setContent(markdown, { contentType: "markdown" }),
+    setMarkdown: (markdown) => editor.current?.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false }),
   }));
 
   const e = editor.current;

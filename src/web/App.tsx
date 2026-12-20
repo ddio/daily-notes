@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import * as api from "./api";
 import type { Entry, TagCount } from "./api";
 import { Composer } from "./Composer";
+import type { ComposerHandle } from "./Composer";
 import { EntryCard } from "./EntryCard";
 import { Lightbox } from "./Lightbox";
 
@@ -78,13 +79,17 @@ export function App() {
 
   const editingEntry = entries.find((e) => e.id === editing);
   const closeEditor = useCallback(() => setEditing(null), []);
+  // 點對話框外面或按 Esc 時交給表單決定：既有筆記會先自動存檔
+  const composer = useRef<ComposerHandle>(null);
+  const newComposer = useRef<ComposerHandle>(null);
+  const leaveEditor = () => (editing === "new" ? newComposer : composer).current?.requestClose();
 
   // Esc 關閉編輯；放大圖片時由圖片檢視自己處理。在別處按 n 直接開始寫新筆記。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || zoomed) return;
       if (e.key === "Escape" && editing) {
-        setEditing(null);
+        leaveEditor();
       } else if (e.key === "n" && !editing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const el = e.target as HTMLElement;
         if (el.closest("input, textarea, [contenteditable]")) return;
@@ -185,33 +190,34 @@ export function App() {
       </footer>
 
       {/* 新筆記的表單一直留著，只是關掉時藏起來，寫到一半關掉也不會掉字 */}
-      <div class="modal" hidden={editing !== "new"} onMouseDown={(e) => e.target === e.currentTarget && closeEditor()}>
+      <div class="modal" hidden={editing !== "new"} onMouseDown={(e) => e.target === e.currentTarget && leaveEditor()}>
         <Composer
+          ref={newComposer}
           knownTags={tags}
           active={editing === "new"}
-          onCancel={closeEditor}
+          onClose={closeEditor}
           onDraft={setHasDraft}
           onSave={async (input) => {
             await api.createEntry(input);
-            closeEditor();
             await load();
           }}
         />
       </div>
 
       {editingEntry && (
-        <div class="modal" onMouseDown={(e) => e.target === e.currentTarget && closeEditor()}>
+        <div class="modal" onMouseDown={(e) => e.target === e.currentTarget && leaveEditor()}>
           <Composer
+            ref={composer}
             key={editingEntry.id}
             entry={editingEntry}
             knownTags={tags}
             active
-            onCancel={closeEditor}
+            onClose={closeEditor}
             onSave={async (input) => {
               await api.updateEntry(editingEntry.id, input);
-              closeEditor();
               await load();
             }}
+            onRestored={load}
             onDelete={async () => {
               await api.deleteEntry(editingEntry.id);
               closeEditor();

@@ -35,3 +35,14 @@ test("從內文找出引用的照片", () => {
   ]);
   assert.deepEqual(photoKeysIn("![](/photos/short.jpg)"), []);
 });
+
+test("sameContent：只有真的變了才算變動", async () => {
+  const { sameContent } = await import("../src/worker/entries.ts");
+  const base = { body: "內容", occurred_at: "2026-12-20T04:46:00.000Z", tags: ["生活", "Work"] };
+  assert.equal(sameContent(base, { ...base }), true);
+  assert.equal(sameContent(base, { ...base, tags: ["work", "生活"] }), true, "標籤順序與大小寫不算變動");
+  assert.equal(sameContent(base, { ...base, occurred_at: "2026-12-20T12:46:00+08:00" }), true, "同一個時間點");
+  assert.equal(sameContent(base, { ...base, body: "內容 " }), false);
+  assert.equal(sameContent(base, { ...base, tags: ["生活"] }), false);
+  assert.equal(sameContent(base, { ...base, occurred_at: "2026-12-20T04:47:00.000Z" }), false);
+});
