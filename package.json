@@ -1,0 +1,30 @@
+{
+  "name": "notes",
+  "private": true,
+  "type": "module",
+  "description": "隨手記：自己用的筆記與日記，跑在 Cloudflare Workers + D1 + R2",
+  "scripts": {
+    "dev": "vite build && wrangler dev",
+    "dev:web": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/",
+    "migrate:local": "wrangler d1 migrations apply notes --local",
+    "migrate:remote": "wrangler d1 migrations apply notes --remote",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.1",
+    "hono": "^5.0.3",
+    "jose": "^6.3.1",
+    "marked": "^18.4.2",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "wrangler": "^4.172.1"
+  }
+}
