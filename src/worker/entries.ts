@@ -1,4 +1,4 @@
-import { photoKeysIn } from "./photos";
+import { photoKeysIn } from "./photos.ts";
 
 export type Entry = {
   id: string;

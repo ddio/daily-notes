@@ -1,4 +1,4 @@
-import { InputError } from "./entries";
+import { InputError } from "./entries.ts";
 
 const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",

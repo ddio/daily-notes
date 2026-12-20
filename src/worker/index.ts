@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import type { Env } from "./env";
+import type { Env } from "./env.ts";
+import { authenticate } from "./auth.ts";
 import {
   InputError,
   createEntry,
@@ -9,9 +10,9 @@ import {
   parseInput,
   reindexAll,
   updateEntry,
-} from "./entries";
+} from "./entries.ts";
 
-import { savePhoto, servePhoto } from "./photos";
+import { savePhoto, servePhoto } from "./photos.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -19,6 +20,17 @@ app.onError((err, c) => {
   if (err instanceof InputError) return c.json({ error: err.message }, 400);
   console.error(err);
   return c.json({ error: "伺服器發生錯誤" }, 500);
+});
+
+// 所有路徑都要先確認是本人，包含靜態檔與照片
+app.use("*", async (c, next) => {
+  const email = await authenticate(c.req.raw, c.env);
+  if (!email) {
+    return c.req.path.startsWith("/api/")
+      ? c.json({ error: "尚未登入" }, 401)
+      : c.text("尚未登入", 401);
+  }
+  await next();
 });
 
 app.get("/api/health", (c) => c.json({ ok: true }));

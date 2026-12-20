@@ -8,7 +8,7 @@
     "dev:web": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
     "migrate:local": "wrangler d1 migrations apply notes --local",
     "migrate:remote": "wrangler d1 migrations apply notes --remote",
     "deploy": "vite build && wrangler deploy"
