@@ -84,10 +84,49 @@ npx vite build && npx wrangler deploy -c wrangler.local.jsonc
 - **照片只增不改**：照片檔名是內容雜湊，上傳後不會被覆寫；刪筆記只是標記刪除，照片不會跟著消失。
   所以資料庫還原到過去任何時間點，當時引用的照片都還在。
 
-R2 沒有時間點還原。要防整個帳號出事，請定期把 bucket 同步到別的地方，例如：
+R2 沒有時間點還原，上面幾層也都在同一個 Cloudflare 帳號裡。要防整個帳號出事，見下面的異地備份。
+
+### 異地備份
+
+`scripts/offsite-backup.sh` 會把 bucket 裡的照片和最新一份筆記匯出檔抓到本機資料夾
+（`photos/` 和 `notes.json`）。只新增、不刪除，所以雲端被清空時本機這份不會跟著消失。
+
+它是給不一定開著的電腦用的：排程常常叫它，它自己看上次成功是不是已經超過 7 天，沒超過就不做，
+沒有網路也不算失敗。需要 `aws` CLI 和一組 R2 的唯讀 API 金鑰（Object Read only）。
+
+設定放在 `~/.config/notes-backup/env`（權限設成 600）：
 
 ```sh
-rclone sync r2:notes-photos ./notes-photos-backup
+NOTES_BACKUP_DIR=/path/to/backup
+R2_BUCKET=notes-photos
+R2_ENDPOINT=https://<帳號 ID>.r2.cloudflarestorage.com
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+```
+
+用 systemd 的使用者排程每小時叫一次（開機或睡醒後會補叫）：
+
+```ini
+# ~/.config/systemd/user/notes-backup.service
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/notes-backup/env
+ExecStart=/path/to/repo/scripts/offsite-backup.sh
+
+# ~/.config/systemd/user/notes-backup.timer
+[Timer]
+OnStartupSec=5min
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl --user enable --now notes-backup.timer
+systemctl --user start notes-backup.service   # 立刻跑一次
+journalctl --user -u notes-backup.service     # 看結果
 ```
 
 從備份還原後，搜尋索引要重灌一次：`POST /api/reindex`。
