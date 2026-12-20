@@ -1,0 +1,473 @@
+:root {
+  --bg: #f5f7f4;
+  --card: #ffffff;
+  --line: #e3e8e1;
+  --text: #1f2a24;
+  --muted: #6c786f;
+  --green: #2f7d57;
+  --green-dark: #24634a;
+  --green-soft: #e7f2eb;
+  --danger: #b3412f;
+  --radius: 12px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.7 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.page {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 20px 14px 80px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* 頁首 */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.top h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* 一片小葉子：整個介面唯一的裝飾 */
+.leaf {
+  width: 13px;
+  height: 13px;
+  background: var(--green);
+  border-radius: 0 70% 0 70%;
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+}
+
+/* 卡片 */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+/* 編輯器 */
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 3.4em;
+  max-height: 60vh;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  line-height: 1.7;
+}
+
+.composer.editing {
+  border-color: var(--green);
+}
+
+.composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.when {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+button.primary {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+
+button.primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.ghost {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+button.ghost:hover:not(:disabled) {
+  border-color: var(--green);
+  color: var(--green-dark);
+}
+
+button.link {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+button.link:hover {
+  color: var(--green-dark);
+  text-decoration: underline;
+}
+
+button.link.danger {
+  color: var(--danger);
+}
+
+/* 標籤 */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+button.tag:hover {
+  border-color: var(--green);
+}
+
+.tag.selected {
+  background: var(--green);
+  color: #fff;
+}
+
+.tag small {
+  opacity: 0.65;
+  font-size: 11px;
+}
+
+.tag-editable button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.6;
+  line-height: 1;
+}
+
+.tag-editable button:hover {
+  opacity: 1;
+}
+
+.tag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 18px;
+}
+
+.tag-input {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  cursor: text;
+}
+
+.tag-input input {
+  flex: 1;
+  min-width: 6em;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14px;
+}
+
+.tag-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  min-width: 180px;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgb(31 42 36 / 0.1);
+}
+
+.tag-suggestions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tag-suggestions li.active,
+.tag-suggestions li:hover {
+  background: var(--green-soft);
+}
+
+.tag-suggestions small {
+  color: var(--muted);
+}
+
+/* 日期分組與筆記卡片 */
+.day h2 {
+  margin: 22px 2px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.entry header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* 滑鼠移上去或用鍵盤走到才顯示編輯、刪除；觸控裝置一律顯示 */
+.entry-actions {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.entry:hover .entry-actions,
+.entry:focus-within .entry-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .entry-actions {
+    opacity: 1;
+  }
+}
+
+.entry footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* Markdown 內文 */
+.prose {
+  overflow-wrap: anywhere;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote,
+.prose pre,
+.prose table {
+  margin: 0.6em 0;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  margin: 1em 0 0.4em;
+  font-size: 1.05em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.prose h1 {
+  font-size: 1.2em;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+
+.prose a {
+  color: var(--green-dark);
+  text-underline-offset: 3px;
+}
+
+.prose blockquote {
+  padding: 0 0 0 12px;
+  border-left: 3px solid var(--green-soft);
+  color: var(--muted);
+}
+
+.prose code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg);
+  font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.prose pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.prose table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.prose th,
+.prose td {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+}
+
+/* 圖片跟著內文走，不放大成封面；點了才放大 */
+.prose img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+
+/* 放大檢視 */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(20 28 23 / 0.88);
+  cursor: zoom-out;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  border-radius: 6px;
+}
+
+.lightbox-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.15);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* 其他 */
+.error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.empty {
+  margin: 48px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.more {
+  display: block;
+  margin: 20px auto 0;
+}
