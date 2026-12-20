@@ -198,17 +198,63 @@ button {
 }
 
 /* 編輯器 */
-.composer textarea {
-  display: block;
-  width: 100%;
-  min-height: 6.8em;
-  max-height: 60vh;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  resize: none;
+/* 所見即所得編輯區 */
+.rich-tools {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.rich-tools button {
+  padding: 1px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
   background: transparent;
-  line-height: 1.7;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rich-tools button:hover {
+  border-color: var(--green);
+  color: var(--green-dark);
+}
+
+.rich-tools button.active {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-weight: 600;
+}
+
+.rich-body {
+  max-height: 60vh;
+  overflow-y: auto;
+  cursor: text;
+}
+
+.rich-body .ProseMirror {
+  min-height: 6.8em;
+  outline: 0;
+  white-space: pre-wrap;
+}
+
+/* 空白時的提示文字 */
+.rich-body .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.rich-body .ProseMirror img {
+  cursor: default;
+}
+
+.rich-body .ProseMirror img.ProseMirror-selectednode {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
 }
 
 .composer-bar {
@@ -592,4 +638,9 @@ button.expand {
 .foot a {
   color: var(--muted);
   text-underline-offset: 3px;
+}
+
+/* 編輯器把清單項目包成段落，拿掉段落間距才會和卡片上的清單一樣緊 */
+.prose li > p {
+  margin: 0;
 }

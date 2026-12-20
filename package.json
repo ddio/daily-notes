@@ -14,6 +14,12 @@
     "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extensions": "^3.35.3",
+    "@tiptap/markdown": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "dompurify": "^3.5.1",
     "hono": "^5.0.3",
     "jose": "^6.3.1",

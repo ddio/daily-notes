@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Entry, EntryInput, TagCount } from "./api";
 import { uploadPhoto } from "./api";
 import { shrinkPhoto } from "./photo";
+import { RichEditor } from "./RichEditor";
+import type { RichEditorHandle } from "./RichEditor";
 import { TagInput } from "./TagInput";
 import { toLocalInput } from "./time";
 
@@ -26,23 +28,13 @@ export function Composer({ entry, knownTags, active, onSave, onCancel, onDelete,
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<RichEditorHandle>(null);
   const filePicker = useRef<HTMLInputElement>(null);
-
-  // 文字框跟著內容長高
-  useEffect(() => {
-    const el = textarea.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [body]);
 
   // 每次打開都把游標放到內文最後
   useEffect(() => {
     if (!active) return;
-    const el = textarea.current;
-    el?.focus();
-    el?.setSelectionRange(el.value.length, el.value.length);
+    editor.current?.focus();
     setConfirmingDelete(false);
   }, [active]);
 
@@ -56,23 +48,6 @@ export function Composer({ entry, knownTags, active, onSave, onCancel, onDelete,
     return () => clearInterval(timer);
   }, [entry, whenTouched, active]);
 
-  const insertAtCursor = (snippet: string) => {
-    const el = textarea.current;
-    setBody((current) => {
-      const start = el?.selectionStart ?? current.length;
-      const end = el?.selectionEnd ?? current.length;
-      const before = current.slice(0, start);
-      const after = current.slice(end);
-      // 圖片自己一行，前後留空行，Markdown 才會當成獨立段落
-      const lead = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
-      const trail = after.startsWith("\n") ? "" : "\n";
-      const next = before + lead + snippet + trail + after;
-      const cursor = (before + lead + snippet + trail).length;
-      requestAnimationFrame(() => el?.setSelectionRange(cursor, cursor));
-      return next;
-    });
-  };
-
   const addPhotos = async (files: File[]) => {
     const images = files.filter((f) => f.type.startsWith("image/"));
     if (!images.length) return;
@@ -81,7 +56,7 @@ export function Composer({ entry, knownTags, active, onSave, onCancel, onDelete,
     for (const file of images) {
       try {
         const { url } = await uploadPhoto(await shrinkPhoto(file));
-        insertAtCursor(`![](${url})`);
+        editor.current?.insertImage(url);
       } catch (e) {
         setError(`「${file.name}」上傳失敗：${(e as Error).message}`);
       } finally {
@@ -99,6 +74,7 @@ export function Composer({ entry, knownTags, active, onSave, onCancel, onDelete,
       await onSave({ body, tags, occurred_at: useNow ? null : new Date(when).toISOString() });
       if (!entry) {
         setBody("");
+        editor.current?.setMarkdown("");
         setTags([]);
         setWhenTouched(false);
         setWhen(toLocalInput(new Date()));
@@ -112,34 +88,13 @@ export function Composer({ entry, knownTags, active, onSave, onCancel, onDelete,
 
   return (
     <section class={`card composer${entry ? " editing" : ""}`} aria-label={entry ? "編輯筆記" : "寫新筆記"}>
-      <textarea
-        ref={textarea}
-        value={body}
-        rows={4}
-        placeholder="寫點什麼…（支援 Markdown，可以直接貼上或拖進照片）"
-        aria-label="筆記內容"
-        onInput={(e) => setBody(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            void submit();
-          }
-        }}
-        onPaste={(e) => {
-          const files = [...(e.clipboardData?.files ?? [])];
-          if (files.some((f) => f.type.startsWith("image/"))) {
-            e.preventDefault();
-            void addPhotos(files);
-          }
-        }}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          const files = [...(e.dataTransfer?.files ?? [])];
-          if (files.length) {
-            e.preventDefault();
-            void addPhotos(files);
-          }
-        }}
+      <RichEditor
+        ref={editor}
+        initial={body}
+        placeholder="寫點什麼…（可以直接貼上或拖進照片）"
+        onChange={setBody}
+        onSubmit={() => void submit()}
+        onFiles={(files) => void addPhotos(files)}
       />
 
       <TagInput value={tags} onChange={setTags} known={knownTags} />
