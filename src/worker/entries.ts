@@ -1,0 +1,179 @@
+export type Entry = {
+  id: string;
+  occurred_at: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+  tags: string[];
+};
+
+export type EntryInput = { body: string; occurred_at: string; tags: string[] };
+
+export class InputError extends Error {}
+
+const MAX_BODY = 100_000;
+const MAX_TAGS = 30;
+const MAX_TAG_LENGTH = 40;
+
+/** 整理標籤：去掉開頭的 #、前後空白，不分大小寫去重。 */
+export function normalizeTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const name = item.replace(/^#+/, "").replace(/\s+/g, " ").trim().slice(0, MAX_TAG_LENGTH);
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out.slice(0, MAX_TAGS);
+}
+
+export function parseInput(raw: unknown): EntryInput {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const body = typeof data.body === "string" ? data.body.trim() : "";
+  if (!body) throw new InputError("內容不能是空的");
+  if (body.length > MAX_BODY) throw new InputError("內容太長");
+
+  // 沒給時間就用現在
+  const when = data.occurred_at == null || data.occurred_at === "" ? new Date() : new Date(String(data.occurred_at));
+  if (Number.isNaN(when.getTime())) throw new InputError("日期時間格式不正確");
+
+  return { body, occurred_at: when.toISOString(), tags: normalizeTags(data.tags) };
+}
+
+type Row = Omit<Entry, "tags">;
+
+async function attachTags(db: D1Database, rows: Row[]): Promise<Entry[]> {
+  if (rows.length === 0) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT et.entry_id, t.name
+         FROM entry_tags et JOIN tags t ON t.id = et.tag_id
+        WHERE et.entry_id IN (SELECT value FROM json_each(?1))
+        ORDER BY t.name`,
+    )
+    .bind(JSON.stringify(rows.map((r) => r.id)))
+    .all<{ entry_id: string; name: string }>();
+  const byEntry = new Map<string, string[]>();
+  for (const r of results) {
+    const list = byEntry.get(r.entry_id) ?? [];
+    list.push(r.name);
+    byEntry.set(r.entry_id, list);
+  }
+  return rows.map((r) => ({ ...r, tags: byEntry.get(r.id) ?? [] }));
+}
+
+export type ListOptions = { tag?: string; before?: string; limit?: number };
+
+/** 依發生時間由新到舊列出。before 是上一頁最後一筆的游標（occurred_at|id）。 */
+export async function listEntries(db: D1Database, opts: ListOptions): Promise<{ entries: Entry[]; next: string | null }> {
+  const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+  const where: string[] = ["e.deleted_at IS NULL"];
+  const args: unknown[] = [];
+
+  if (opts.tag) {
+    args.push(opts.tag);
+    where.push(
+      `e.id IN (SELECT et.entry_id FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE t.name = ?${args.length})`,
+    );
+  }
+  if (opts.before) {
+    const sep = opts.before.lastIndexOf("|");
+    if (sep > 0) {
+      args.push(opts.before.slice(0, sep), opts.before.slice(sep + 1));
+      where.push(`(e.occurred_at, e.id) < (?${args.length - 1}, ?${args.length})`);
+    }
+  }
+
+  args.push(limit + 1);
+  const { results } = await db
+    .prepare(
+      `SELECT e.id, e.occurred_at, e.body, e.created_at, e.updated_at
+         FROM entries e
+        WHERE ${where.join(" AND ")}
+        ORDER BY e.occurred_at DESC, e.id DESC
+        LIMIT ?${args.length}`,
+    )
+    .bind(...args)
+    .all<Row>();
+
+  const page = results.slice(0, limit);
+  const last = page[page.length - 1];
+  const next = results.length > limit && last ? `${last.occurred_at}|${last.id}` : null;
+  return { entries: await attachTags(db, page), next };
+}
+
+export async function getEntry(db: D1Database, id: string): Promise<Entry | null> {
+  const row = await db
+    .prepare(`SELECT id, occurred_at, body, created_at, updated_at FROM entries WHERE id = ?1 AND deleted_at IS NULL`)
+    .bind(id)
+    .first<Row>();
+  if (!row) return null;
+  return (await attachTags(db, [row]))[0];
+}
+
+/** 把一篇筆記的標籤換成指定的清單。回傳要放進同一個 batch 的敘述。 */
+function tagStatements(db: D1Database, id: string, tags: string[]): D1PreparedStatement[] {
+  const stmts = [db.prepare(`DELETE FROM entry_tags WHERE entry_id = ?1`).bind(id)];
+  for (const name of tags) {
+    stmts.push(db.prepare(`INSERT INTO tags (name) VALUES (?1) ON CONFLICT (name) DO NOTHING`).bind(name));
+    stmts.push(
+      db
+        .prepare(`INSERT INTO entry_tags (entry_id, tag_id) SELECT ?1, id FROM tags WHERE name = ?2`)
+        .bind(id, name),
+    );
+  }
+  // 沒有任何筆記在用的標籤就清掉，自動完成才不會越積越多
+  stmts.push(db.prepare(`DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM entry_tags)`));
+  return stmts;
+}
+
+export async function createEntry(db: D1Database, input: EntryInput): Promise<Entry> {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(`INSERT INTO entries (id, occurred_at, body, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)`)
+      .bind(id, input.occurred_at, input.body, now),
+    ...tagStatements(db, id, input.tags),
+  ]);
+  return (await getEntry(db, id))!;
+}
+
+export async function updateEntry(db: D1Database, id: string, input: EntryInput): Promise<Entry | null> {
+  if (!(await getEntry(db, id))) return null;
+  await db.batch([
+    db
+      .prepare(`UPDATE entries SET occurred_at = ?2, body = ?3, updated_at = ?4 WHERE id = ?1`)
+      .bind(id, input.occurred_at, input.body, new Date().toISOString()),
+    ...tagStatements(db, id, input.tags),
+  ]);
+  return getEntry(db, id);
+}
+
+/** 軟刪除：只標記時間，內容與照片都保留。 */
+export async function deleteEntry(db: D1Database, id: string): Promise<boolean> {
+  const res = await db
+    .prepare(`UPDATE entries SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`)
+    .bind(id, new Date().toISOString())
+    .run();
+  return res.meta.changes > 0;
+}
+
+/** 所有標籤與使用次數，給自動完成用。已刪除的筆記不算。 */
+export async function listTags(db: D1Database): Promise<{ name: string; count: number }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.name, COUNT(*) AS count
+         FROM tags t
+         JOIN entry_tags et ON et.tag_id = t.id
+         JOIN entries e ON e.id = et.entry_id AND e.deleted_at IS NULL
+        GROUP BY t.id
+        ORDER BY count DESC, t.name`,
+    )
+    .all<{ name: string; count: number }>();
+  return results;
+}

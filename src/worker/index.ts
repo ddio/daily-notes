@@ -1,9 +1,55 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
+import {
+  InputError,
+  createEntry,
+  deleteEntry,
+  listEntries,
+  listTags,
+  parseInput,
+  updateEntry,
+} from "./entries";
 
 const app = new Hono<{ Bindings: Env }>();
 
+app.onError((err, c) => {
+  if (err instanceof InputError) return c.json({ error: err.message }, 400);
+  console.error(err);
+  return c.json({ error: "伺服器發生錯誤" }, 500);
+});
+
 app.get("/api/health", (c) => c.json({ ok: true }));
+
+app.get("/api/entries", async (c) => {
+  const limit = Number(c.req.query("limit")) || undefined;
+  return c.json(
+    await listEntries(c.env.DB, {
+      tag: c.req.query("tag") || undefined,
+      before: c.req.query("before") || undefined,
+      limit,
+    }),
+  );
+});
+
+app.post("/api/entries", async (c) => {
+  const input = parseInput(await c.req.json().catch(() => null));
+  return c.json(await createEntry(c.env.DB, input), 201);
+});
+
+app.put("/api/entries/:id", async (c) => {
+  const input = parseInput(await c.req.json().catch(() => null));
+  const entry = await updateEntry(c.env.DB, c.req.param("id"), input);
+  return entry ? c.json(entry) : c.json({ error: "找不到這篇筆記" }, 404);
+});
+
+app.delete("/api/entries/:id", async (c) => {
+  const ok = await deleteEntry(c.env.DB, c.req.param("id"));
+  return ok ? c.json({ ok: true }) : c.json({ error: "找不到這篇筆記" }, 404);
+});
+
+app.get("/api/tags", async (c) => c.json({ tags: await listTags(c.env.DB) }));
+
+app.all("/api/*", (c) => c.json({ error: "沒有這個 API" }, 404));
 
 // 其餘路徑交給靜態檔（單頁應用）
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
