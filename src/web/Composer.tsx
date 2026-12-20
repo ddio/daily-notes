@@ -34,7 +34,11 @@ export function Composer({ entry, knownTags, onSave, onCancel }: Props) {
   }, [body]);
 
   useEffect(() => {
-    if (entry) textarea.current?.focus();
+    if (!entry) return;
+    textarea.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel?.();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [entry]);
 
   // 沒動過時間的新筆記，欄位每分鐘跟著現在時間走

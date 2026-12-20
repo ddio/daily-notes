@@ -1,13 +1,13 @@
 :root {
-  --bg: #f5f7f4;
+  --bg: #dcebe0;
   --card: #ffffff;
-  --line: #e3e8e1;
-  --text: #1f2a24;
-  --muted: #6c786f;
-  --green: #2f7d57;
-  --green-dark: #24634a;
-  --green-soft: #e7f2eb;
-  --danger: #b3412f;
+  --line: #b9d1c0;
+  --text: #12201a;
+  --muted: #4f6257;
+  --green: #17764a;
+  --green-dark: #0f5636;
+  --green-soft: #cfe8d7;
+  --danger: #b3301c;
   --radius: 12px;
   color-scheme: light;
 }
@@ -41,21 +41,38 @@ button {
 }
 
 .page {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 20px 14px 80px;
+  padding-bottom: 80px;
+}
+
+.page > :not(.top, .modal, .lightbox) {
+  max-width: 1800px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 16px;
+  padding-right: 16px;
 }
 
 .spacer {
   flex: 1;
 }
 
-/* 頁首 */
+/* 頁首：整條深綠色 */
 .top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-bottom: 22px;
+  background: var(--green);
+  box-shadow: 0 1px 6px rgb(15 86 54 / 0.35);
+}
+
+.top-inner {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: 16px;
+  max-width: 1800px;
+  margin: 0 auto;
+  padding: 10px 16px;
 }
 
 .top h1 {
@@ -63,27 +80,33 @@ button {
   align-items: center;
   gap: 8px;
   margin: 0;
+  color: #fff;
   font-size: 19px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 
 /* 一片小葉子：整個介面唯一的裝飾 */
 .leaf {
-  width: 13px;
-  height: 13px;
-  background: var(--green);
+  width: 14px;
+  height: 14px;
+  background: #b8f0cf;
   border-radius: 0 70% 0 70%;
 }
 
 .search {
   flex: 1;
   min-width: 0;
-  padding: 7px 14px;
-  border: 1px solid var(--line);
+  max-width: 560px;
+  padding: 7px 16px;
+  border: 0;
   border-radius: 999px;
-  background: var(--card);
+  background: #fff;
+}
+
+.search:focus-visible {
+  outline-color: #b8f0cf;
 }
 
 /* 卡片 */
@@ -92,7 +115,58 @@ button {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 14px 16px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  box-shadow: 0 1px 2px rgb(18 32 26 / 0.08);
+}
+
+.entry {
+  transition: box-shadow 0.12s, border-color 0.12s;
+}
+
+.entry:hover {
+  border-color: var(--green);
+  box-shadow: 0 4px 14px rgb(18 32 26 / 0.14);
+}
+
+/* 卡片牆 */
+.wall {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.wall-column {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 寫新筆記的框放在中間，比卡片醒目一點 */
+.page > .composer {
+  max-width: 640px;
+  margin-bottom: 22px;
+  padding: 14px 16px;
+  border-color: var(--green);
+  box-shadow: 0 2px 10px rgb(18 32 26 / 0.12);
+}
+
+/* 編輯既有筆記：浮在畫面中央 */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 14px 14px;
+  overflow-y: auto;
+  background: rgb(15 40 28 / 0.55);
+}
+
+.modal .composer {
+  width: 100%;
+  max-width: 640px;
+  margin: 0;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
 }
 
 /* 編輯器 */
@@ -110,7 +184,7 @@ button {
 }
 
 .composer.editing {
-  border-color: var(--green);
+  border: 2px solid var(--green);
 }
 
 .composer-bar {
@@ -223,8 +297,19 @@ button.tag:hover {
 .tag-bar {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
-  margin: 4px 0 18px;
+  margin-bottom: 22px;
+}
+
+.tag-bar .tag {
+  background: #fff;
+  border-color: var(--line);
+}
+
+.tag-bar .tag.selected {
+  background: var(--green);
+  border-color: var(--green);
 }
 
 .tag-input {
@@ -283,15 +368,7 @@ button.tag:hover {
   color: var(--muted);
 }
 
-/* 日期分組與筆記卡片 */
-.day h2 {
-  margin: 22px 2px 8px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.03em;
-}
-
+/* 筆記卡片 */
 .entry header {
   display: flex;
   align-items: center;
@@ -326,9 +403,31 @@ button.tag:hover {
   margin-top: 10px;
 }
 
+.entry header time {
+  font-weight: 600;
+  color: var(--green-dark);
+}
+
 /* Markdown 內文 */
 .prose {
   overflow-wrap: anywhere;
+}
+
+.prose.clamped {
+  max-height: 420px;
+  overflow: hidden;
+}
+
+.prose.faded {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+
+button.expand {
+  margin-top: 4px;
+  padding-left: 0;
+  color: var(--green-dark);
+  font-weight: 600;
 }
 
 .prose > :first-child {
@@ -430,7 +529,7 @@ button.tag:hover {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgb(20 28 23 / 0.88);
+  background: rgb(10 24 17 / 0.92);
   cursor: zoom-out;
 }
 
@@ -455,6 +554,10 @@ button.tag:hover {
 }
 
 /* 其他 */
+.page > .error {
+  text-align: center;
+}
+
 .error {
   margin: 10px 0 0;
   color: var(--danger);

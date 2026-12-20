@@ -4,7 +4,6 @@ import type { Entry, TagCount } from "./api";
 import { Composer } from "./Composer";
 import { EntryCard } from "./EntryCard";
 import { Lightbox } from "./Lightbox";
-import { dayKey, dayLabel } from "./time";
 
 export function App() {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -57,17 +56,26 @@ export function App() {
     }
   };
 
-  // 依日期分組，同一天的卡片放在同一個標題下
-  const days = useMemo(() => {
-    const groups: { key: string; label: string; items: Entry[] }[] = [];
-    for (const entry of entries) {
-      const key = dayKey(entry.occurred_at);
-      const last = groups[groups.length - 1];
-      if (last?.key === key) last.items.push(entry);
-      else groups.push({ key, label: dayLabel(entry.occurred_at), items: [entry] });
-    }
-    return groups;
-  }, [entries]);
+  // 卡片牆：依寬度決定欄數，再把筆記輪流發到各欄，閱讀順序才會是由左到右、由新到舊
+  const wall = useRef<HTMLElement>(null);
+  const [columnCount, setColumnCount] = useState(1);
+  useEffect(() => {
+    const el = wall.current;
+    if (!el) return;
+    const update = () => setColumnCount(Math.max(1, Math.min(7, Math.floor((el.clientWidth + 14) / 264))));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const columns = useMemo(() => {
+    const cols: Entry[][] = Array.from({ length: columnCount }, () => []);
+    entries.forEach((entry, i) => cols[i % columnCount].push(entry));
+    return cols;
+  }, [entries, columnCount]);
+
+  const editingEntry = entries.find((e) => e.id === editing);
 
   const filtering = Boolean(search || tag);
   const closeZoom = useCallback(() => setZoomed(null), []);
@@ -75,18 +83,20 @@ export function App() {
   return (
     <div class="page">
       <header class="top">
-        <h1>
-          <span class="leaf" aria-hidden="true" />
-          隨手記
-        </h1>
-        <input
-          type="search"
-          class="search"
-          placeholder="搜尋內容或標籤"
-          aria-label="搜尋"
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
+        <div class="top-inner">
+          <h1>
+            <span class="leaf" aria-hidden="true" />
+            隨手記
+          </h1>
+          <input
+            type="search"
+            class="search"
+            placeholder="搜尋內容或標籤"
+            aria-label="搜尋"
+            value={query}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+          />
+        </div>
       </header>
 
       <Composer
@@ -120,24 +130,11 @@ export function App() {
         </p>
       )}
 
-      <main>
-        {days.map((day) => (
-          <section key={day.key} class="day">
-            <h2>{day.label}</h2>
-            {day.items.map((entry) =>
-              editing === entry.id ? (
-                <Composer
-                  key={entry.id}
-                  entry={entry}
-                  knownTags={tags}
-                  onCancel={() => setEditing(null)}
-                  onSave={async (input) => {
-                    await api.updateEntry(entry.id, input);
-                    setEditing(null);
-                    await load();
-                  }}
-                />
-              ) : (
+      <main ref={wall}>
+        <div class="wall">
+          {columns.map((items, i) => (
+            <div class="wall-column" key={i}>
+              {items.map((entry) => (
                 <EntryCard
                   key={entry.id}
                   entry={entry}
@@ -156,10 +153,10 @@ export function App() {
                     }
                   }}
                 />
-              ),
-            )}
-          </section>
-        ))}
+              ))}
+            </div>
+          ))}
+        </div>
 
         {!loading && entries.length === 0 && !error && (
           <p class="empty">{filtering ? "找不到符合的筆記。" : "還沒有筆記，寫下第一則吧。"}</p>
@@ -174,6 +171,23 @@ export function App() {
       <footer class="foot">
         <a href="/api/export">下載備份</a>
       </footer>
+
+      {editingEntry && (
+        // 編輯時把筆記拉到畫面中央，卡片牆的窄欄位不好打字
+        <div class="modal" onMouseDown={(e) => e.target === e.currentTarget && setEditing(null)}>
+          <Composer
+            key={editingEntry.id}
+            entry={editingEntry}
+            knownTags={tags}
+            onCancel={() => setEditing(null)}
+            onSave={async (input) => {
+              await api.updateEntry(editingEntry.id, input);
+              setEditing(null);
+              await load();
+            }}
+          />
+        </div>
+      )}
 
       {zoomed && <Lightbox src={zoomed} onClose={closeZoom} />}
     </div>
