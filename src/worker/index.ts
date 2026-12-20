@@ -101,7 +101,7 @@ app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default {
   fetch: app.fetch,
-  // 每週排程備份（時間設定在 wrangler.jsonc）
+  // 每天排程備份（時間設定在 wrangler.jsonc）
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(runBackup(env).then((key) => console.log(`備份完成：${key}`)));
   },
