@@ -120,6 +120,7 @@ button {
 }
 
 .entry {
+  cursor: pointer;
   transition: box-shadow 0.12s, border-color 0.12s;
 }
 
@@ -140,16 +141,38 @@ button {
   min-width: 0;
 }
 
-/* 寫新筆記的框放在中間，比卡片醒目一點 */
-.page > .composer {
-  max-width: 640px;
-  margin-bottom: 22px;
-  padding: 14px 16px;
-  border-color: var(--green);
-  box-shadow: 0 2px 10px rgb(18 32 26 / 0.12);
+/* 卡片牆左上角的「新筆記」卡片 */
+.new-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 76px;
+  border: 2px dashed var(--green);
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: none;
+  color: var(--green-dark);
+  font-weight: 600;
+  text-align: left;
 }
 
-/* 編輯既有筆記：浮在畫面中央 */
+.new-card:hover {
+  background: #fff;
+}
+
+.new-card .plus {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* 寫筆記與改筆記共用的對話框 */
 .modal {
   position: fixed;
   inset: 0;
@@ -162,7 +185,12 @@ button {
   background: rgb(15 40 28 / 0.55);
 }
 
+.modal[hidden] {
+  display: none;
+}
+
 .modal .composer {
+  border: 2px solid var(--green);
   width: 100%;
   max-width: 640px;
   margin: 0;
@@ -173,7 +201,7 @@ button {
 .composer textarea {
   display: block;
   width: 100%;
-  min-height: 3.4em;
+  min-height: 6.8em;
   max-height: 60vh;
   padding: 0;
   border: 0;
@@ -181,10 +209,6 @@ button {
   resize: none;
   background: transparent;
   line-height: 1.7;
-}
-
-.composer.editing {
-  border: 2px solid var(--green);
 }
 
 .composer-bar {
@@ -249,8 +273,10 @@ button.link:hover {
   text-decoration: underline;
 }
 
-button.link.danger {
-  color: var(--danger);
+button.ghost.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
 }
 
 /* 標籤 */
@@ -297,9 +323,8 @@ button.tag:hover {
 .tag-bar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 6px;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 
 .tag-bar .tag {
@@ -377,23 +402,6 @@ button.tag:hover {
   margin-bottom: 2px;
   color: var(--muted);
   font-size: 13px;
-}
-
-/* 滑鼠移上去或用鍵盤走到才顯示編輯、刪除；觸控裝置一律顯示 */
-.entry-actions {
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-
-.entry:hover .entry-actions,
-.entry:focus-within .entry-actions {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .entry-actions {
-    opacity: 1;
-  }
 }
 
 .entry footer {

@@ -12,7 +12,8 @@ export function App() {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState(""); // 停止打字一下之後才真的送出的搜尋字
   const [tag, setTag] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null); // 筆記 id，或 "new" 代表寫新的
+  const [hasDraft, setHasDraft] = useState(false);
   const [zoomed, setZoomed] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -76,6 +77,24 @@ export function App() {
   }, [entries, columnCount]);
 
   const editingEntry = entries.find((e) => e.id === editing);
+  const closeEditor = useCallback(() => setEditing(null), []);
+
+  // Esc 關閉編輯；放大圖片時由圖片檢視自己處理。在別處按 n 直接開始寫新筆記。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || zoomed) return;
+      if (e.key === "Escape" && editing) {
+        setEditing(null);
+      } else if (e.key === "n" && !editing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const el = e.target as HTMLElement;
+        if (el.closest("input, textarea, [contenteditable]")) return;
+        e.preventDefault();
+        setEditing("new");
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [editing, zoomed]);
 
   const filtering = Boolean(search || tag);
   const closeZoom = useCallback(() => setZoomed(null), []);
@@ -98,14 +117,6 @@ export function App() {
           />
         </div>
       </header>
-
-      <Composer
-        knownTags={tags}
-        onSave={async (input) => {
-          await api.createEntry(input);
-          await load();
-        }}
-      />
 
       {tags.length > 0 && (
         <nav class="tag-bar" aria-label="依標籤篩選">
@@ -134,24 +145,25 @@ export function App() {
         <div class="wall">
           {columns.map((items, i) => (
             <div class="wall-column" key={i}>
+              {i === 0 && (
+                // 新筆記的入口就是卡片牆的第一張卡片
+                <button type="button" class="card new-card" onClick={() => setEditing("new")}>
+                  <span class="plus" aria-hidden="true">
+                    +
+                  </span>
+                  {hasDraft ? "繼續寫草稿…" : "寫點什麼…"}
+                </button>
+              )}
               {items.map((entry) => (
                 <EntryCard
                   key={entry.id}
                   entry={entry}
-                  onEdit={() => setEditing(entry.id)}
+                  onOpen={() => setEditing(entry.id)}
                   onTag={(name) => {
                     setTag(name);
                     window.scrollTo({ top: 0 });
                   }}
                   onZoom={setZoomed}
-                  onDelete={async () => {
-                    try {
-                      await api.deleteEntry(entry.id);
-                      await load();
-                    } catch (e) {
-                      setError((e as Error).message);
-                    }
-                  }}
                 />
               ))}
             </div>
@@ -172,17 +184,37 @@ export function App() {
         <a href="/api/export">下載備份</a>
       </footer>
 
+      {/* 新筆記的表單一直留著，只是關掉時藏起來，寫到一半關掉也不會掉字 */}
+      <div class="modal" hidden={editing !== "new"} onMouseDown={(e) => e.target === e.currentTarget && closeEditor()}>
+        <Composer
+          knownTags={tags}
+          active={editing === "new"}
+          onCancel={closeEditor}
+          onDraft={setHasDraft}
+          onSave={async (input) => {
+            await api.createEntry(input);
+            closeEditor();
+            await load();
+          }}
+        />
+      </div>
+
       {editingEntry && (
-        // 編輯時把筆記拉到畫面中央，卡片牆的窄欄位不好打字
-        <div class="modal" onMouseDown={(e) => e.target === e.currentTarget && setEditing(null)}>
+        <div class="modal" onMouseDown={(e) => e.target === e.currentTarget && closeEditor()}>
           <Composer
             key={editingEntry.id}
             entry={editingEntry}
             knownTags={tags}
-            onCancel={() => setEditing(null)}
+            active
+            onCancel={closeEditor}
             onSave={async (input) => {
               await api.updateEntry(editingEntry.id, input);
-              setEditing(null);
+              closeEditor();
+              await load();
+            }}
+            onDelete={async () => {
+              await api.deleteEntry(editingEntry.id);
+              closeEditor();
               await load();
             }}
           />

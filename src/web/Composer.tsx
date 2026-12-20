@@ -8,12 +8,15 @@ import { toLocalInput } from "./time";
 type Props = {
   entry?: Entry; // 有給就是編輯既有筆記
   knownTags: TagCount[];
+  active: boolean; // 對話框目前是否開著；新筆記的表單關掉後仍保留草稿
   onSave: (input: EntryInput) => Promise<void>;
-  onCancel?: () => void;
+  onCancel: () => void;
+  onDelete?: () => Promise<void>;
+  onDraft?: (hasDraft: boolean) => void;
 };
 
 /** 寫筆記與改筆記共用的表單。 */
-export function Composer({ entry, knownTags, onSave, onCancel }: Props) {
+export function Composer({ entry, knownTags, active, onSave, onCancel, onDelete, onDraft }: Props) {
   const [body, setBody] = useState(entry?.body ?? "");
   const [tags, setTags] = useState<string[]>(entry?.tags ?? []);
   const [when, setWhen] = useState(() => toLocalInput(entry ? new Date(entry.occurred_at) : new Date()));
@@ -22,6 +25,7 @@ export function Composer({ entry, knownTags, onSave, onCancel }: Props) {
   const [uploading, setUploading] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
 
@@ -33,20 +37,24 @@ export function Composer({ entry, knownTags, onSave, onCancel }: Props) {
     el.style.height = `${el.scrollHeight}px`;
   }, [body]);
 
+  // 每次打開都把游標放到內文最後
   useEffect(() => {
-    if (!entry) return;
-    textarea.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel?.();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [entry]);
+    if (!active) return;
+    const el = textarea.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+    setConfirmingDelete(false);
+  }, [active]);
+
+  useEffect(() => onDraft?.(Boolean(body.trim())), [body]);
 
   // 沒動過時間的新筆記，欄位每分鐘跟著現在時間走
   useEffect(() => {
-    if (entry || whenTouched) return;
+    if (entry || whenTouched || !active) return;
+    setWhen(toLocalInput(new Date()));
     const timer = setInterval(() => setWhen(toLocalInput(new Date())), 30_000);
     return () => clearInterval(timer);
-  }, [entry, whenTouched]);
+  }, [entry, whenTouched, active]);
 
   const insertAtCursor = (snippet: string) => {
     const el = textarea.current;
@@ -107,7 +115,7 @@ export function Composer({ entry, knownTags, onSave, onCancel }: Props) {
       <textarea
         ref={textarea}
         value={body}
-        rows={entry ? 3 : 2}
+        rows={4}
         placeholder="寫點什麼…（支援 Markdown，可以直接貼上或拖進照片）"
         aria-label="筆記內容"
         onInput={(e) => setBody(e.currentTarget.value)}
@@ -174,11 +182,32 @@ export function Composer({ entry, knownTags, onSave, onCancel }: Props) {
         <button type="button" class="ghost" onClick={() => filePicker.current?.click()}>
           {uploading ? `上傳中（${uploading}）…` : "加照片"}
         </button>
-        {onCancel && (
-          <button type="button" class="ghost" onClick={onCancel}>
-            取消
-          </button>
-        )}
+        {onDelete &&
+          (confirmingDelete ? (
+            <button
+              type="button"
+              class="ghost danger"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                try {
+                  await onDelete();
+                } catch (e) {
+                  setError((e as Error).message);
+                  setSaving(false);
+                }
+              }}
+            >
+              確定刪除
+            </button>
+          ) : (
+            <button type="button" class="ghost" onClick={() => setConfirmingDelete(true)}>
+              刪除
+            </button>
+          ))}
+        <button type="button" class="ghost" onClick={onCancel}>
+          {entry ? "取消" : "關閉"}
+        </button>
         <button type="button" class="primary" disabled={!body.trim() || saving || uploading > 0} onClick={() => void submit()}>
           {saving ? "儲存中…" : entry ? "儲存" : "記下來"}
         </button>

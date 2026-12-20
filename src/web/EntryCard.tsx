@@ -5,20 +5,25 @@ import { whenLabel } from "./time";
 
 type Props = {
   entry: Entry;
-  onEdit: () => void;
-  onDelete: () => Promise<void>;
+  onOpen: () => void;
   onTag: (tag: string) => void;
   onZoom: (src: string) => void;
 };
 
-export function EntryCard({ entry, onEdit, onDelete, onTag, onZoom }: Props) {
+const hasSelection = () => {
+  const selection = window.getSelection();
+  return Boolean(selection && !selection.isCollapsed && selection.toString());
+};
+
+/** 卡片牆上的一則筆記。點卡片開啟編輯；點圖片放大、點標籤篩選、選取文字都不算。 */
+export function EntryCard({ entry, onOpen, onTag, onZoom }: Props) {
   const html = useMemo(() => renderMarkdown(entry.body), [entry.body]);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
   // 太長的筆記先收起來，卡片牆才不會被一篇長文撐開
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const prose = useRef<HTMLDivElement>(null);
+  // 按下滑鼠當下是否已有選取：有的話這次點擊只是用來取消選取，不開編輯
+  const selectingOnPress = useRef(false);
 
   const measure = () => {
     const el = prose.current;
@@ -27,37 +32,28 @@ export function EntryCard({ entry, onEdit, onDelete, onTag, onZoom }: Props) {
   useEffect(measure, [html, expanded]);
 
   return (
-    <article class="card entry">
+    <article
+      class="card entry"
+      tabIndex={0}
+      aria-label={`筆記，${whenLabel(entry.occurred_at)}，按 Enter 編輯`}
+      onMouseDown={() => (selectingOnPress.current = hasSelection())}
+      onClick={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.tagName === "IMG") {
+          onZoom((target as HTMLImageElement).currentSrc || (target as HTMLImageElement).src);
+          return;
+        }
+        if (target.closest("a, button")) return;
+        // 拖曳選字放開時也會觸發 click，這時不要開編輯
+        if (selectingOnPress.current || hasSelection()) return;
+        onOpen();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget) onOpen();
+      }}
+    >
       <header>
         <time dateTime={entry.occurred_at}>{whenLabel(entry.occurred_at)}</time>
-        <span class="spacer" />
-        {confirming ? (
-          <>
-            <button
-              type="button"
-              class="link danger"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                await onDelete().finally(() => setBusy(false));
-              }}
-            >
-              確定刪除
-            </button>
-            <button type="button" class="link" onClick={() => setConfirming(false)}>
-              取消
-            </button>
-          </>
-        ) : (
-          <span class="entry-actions">
-            <button type="button" class="link" onClick={onEdit}>
-              編輯
-            </button>
-            <button type="button" class="link" onClick={() => setConfirming(true)}>
-              刪除
-            </button>
-          </span>
-        )}
       </header>
       <div
         ref={prose}
@@ -65,10 +61,6 @@ export function EntryCard({ entry, onEdit, onDelete, onTag, onZoom }: Props) {
         dangerouslySetInnerHTML={{ __html: html }}
         // 圖片載入後高度會變，要重新量一次
         onLoadCapture={measure}
-        onClick={(e) => {
-          const target = e.target as HTMLElement;
-          if (target.tagName === "IMG") onZoom((target as HTMLImageElement).currentSrc || (target as HTMLImageElement).src);
-        }}
       />
       {(overflowing || expanded) && (
         <button type="button" class="link expand" onClick={() => setExpanded(!expanded)}>
