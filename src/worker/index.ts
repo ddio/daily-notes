@@ -11,6 +11,8 @@ import {
   updateEntry,
 } from "./entries";
 
+import { savePhoto, servePhoto } from "./photos";
+
 const app = new Hono<{ Bindings: Env }>();
 
 app.onError((err, c) => {
@@ -50,6 +52,13 @@ app.delete("/api/entries/:id", async (c) => {
 });
 
 app.get("/api/tags", async (c) => c.json({ tags: await listTags(c.env.DB) }));
+
+app.post("/api/photos", async (c) => {
+  const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return c.json(await savePhoto(c.env, mime, await c.req.arrayBuffer()), 201);
+});
+
+app.get("/photos/:key", (c) => servePhoto(c.env.PHOTOS, c.req.param("key"), c.req.raw));
 
 app.post("/api/reindex", async (c) => c.json({ indexed: await reindexAll(c.env.DB) }));
 

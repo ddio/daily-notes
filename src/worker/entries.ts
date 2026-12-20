@@ -1,3 +1,5 @@
+import { photoKeysIn } from "./photos";
+
 export type Entry = {
   id: string;
   occurred_at: string;
@@ -60,7 +62,7 @@ export function reindexStatements(db: D1Database, id: string): D1PreparedStateme
         `INSERT INTO entries_fts (entry_id, body, tags, keywords)
          SELECT e.id, e.body,
                 COALESCE((SELECT group_concat(t.name, ' ') FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entry_id = e.id), ''),
-                ''
+                COALESCE((SELECT group_concat(p.keywords, ' ') FROM entry_photos ep JOIN photos p ON p.key = ep.photo_key WHERE ep.entry_id = e.id), '')
            FROM entries e
           WHERE e.id = ?1 AND e.deleted_at IS NULL`,
       )
@@ -168,6 +170,16 @@ function tagStatements(db: D1Database, id: string, tags: string[]): D1PreparedSt
   return stmts;
 }
 
+/** 依內文裡的圖片連結，更新這篇筆記用到的照片清單。 */
+function photoStatements(db: D1Database, id: string, body: string): D1PreparedStatement[] {
+  return [
+    db.prepare(`DELETE FROM entry_photos WHERE entry_id = ?1`).bind(id),
+    ...photoKeysIn(body).map((key) =>
+      db.prepare(`INSERT INTO entry_photos (entry_id, photo_key) VALUES (?1, ?2)`).bind(id, key),
+    ),
+  ];
+}
+
 export async function createEntry(db: D1Database, input: EntryInput): Promise<Entry> {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -176,6 +188,7 @@ export async function createEntry(db: D1Database, input: EntryInput): Promise<En
       .prepare(`INSERT INTO entries (id, occurred_at, body, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)`)
       .bind(id, input.occurred_at, input.body, now),
     ...tagStatements(db, id, input.tags),
+    ...photoStatements(db, id, input.body),
     ...reindexStatements(db, id),
   ]);
   return (await getEntry(db, id))!;
@@ -188,6 +201,7 @@ export async function updateEntry(db: D1Database, id: string, input: EntryInput)
       .prepare(`UPDATE entries SET occurred_at = ?2, body = ?3, updated_at = ?4 WHERE id = ?1`)
       .bind(id, input.occurred_at, input.body, new Date().toISOString()),
     ...tagStatements(db, id, input.tags),
+    ...photoStatements(db, id, input.body),
     ...reindexStatements(db, id),
   ]);
   return getEntry(db, id);
@@ -227,7 +241,7 @@ export async function reindexAll(db: D1Database): Promise<number> {
       `INSERT INTO entries_fts (entry_id, body, tags, keywords)
        SELECT e.id, e.body,
               COALESCE((SELECT group_concat(t.name, ' ') FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entry_id = e.id), ''),
-              ''
+              COALESCE((SELECT group_concat(p.keywords, ' ') FROM entry_photos ep JOIN photos p ON p.key = ep.photo_key WHERE ep.entry_id = e.id), '')
          FROM entries e
         WHERE e.deleted_at IS NULL`,
     ),
