@@ -65,6 +65,14 @@ npm run typecheck   # 型別檢查
 
 4. 在 `wrangler.jsonc` 加上自訂網域的 `routes`，然後 `npm run deploy`。
 
+不想把自己的網域、資料庫 ID 和 email 放進版控的話，把 `wrangler.jsonc` 複製成 `wrangler.local.jsonc`
+（已列在 `.gitignore`）填在那裡，指令後面加 `-c wrangler.local.jsonc`：
+
+```sh
+npx wrangler d1 migrations apply notes --remote -c wrangler.local.jsonc
+npx vite build && npx wrangler deploy -c wrangler.local.jsonc
+```
+
 ## 備份與復原
 
 有四層，各自防不同的事：
