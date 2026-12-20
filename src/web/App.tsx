@@ -171,6 +171,10 @@ export function App() {
         )}
       </main>
 
+      <footer class="foot">
+        <a href="/api/export">下載備份</a>
+      </footer>
+
       {zoomed && <Lightbox src={zoomed} onClose={closeZoom} />}
     </div>
   );

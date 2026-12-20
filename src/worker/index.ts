@@ -13,6 +13,7 @@ import {
 } from "./entries.ts";
 
 import { savePhoto, servePhoto } from "./photos.ts";
+import { buildExport, runBackup } from "./backup.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -72,6 +73,13 @@ app.post("/api/photos", async (c) => {
 
 app.get("/photos/:key", (c) => servePhoto(c.env.PHOTOS, c.req.param("key"), c.req.raw));
 
+// 下載完整匯出檔（筆記、標籤、照片清單）
+app.get("/api/export", async (c) => {
+  const data = await buildExport(c.env.DB);
+  c.header("content-disposition", `attachment; filename="notes-${data.exported_at.slice(0, 10)}.json"`);
+  return c.json(data);
+});
+
 app.post("/api/reindex", async (c) => c.json({ indexed: await reindexAll(c.env.DB) }));
 
 app.all("/api/*", (c) => c.json({ error: "沒有這個 API" }, 404));
@@ -79,4 +87,10 @@ app.all("/api/*", (c) => c.json({ error: "沒有這個 API" }, 404));
 // 其餘路徑交給靜態檔（單頁應用）
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // 每週排程備份（時間設定在 wrangler.jsonc）
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runBackup(env).then((key) => console.log(`備份完成：${key}`)));
+  },
+} satisfies ExportedHandler<Env>;

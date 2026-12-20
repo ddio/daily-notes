@@ -471,3 +471,14 @@ button.tag:hover {
   display: block;
   margin: 20px auto 0;
 }
+
+.foot {
+  margin-top: 48px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.foot a {
+  color: var(--muted);
+  text-underline-offset: 3px;
+}
