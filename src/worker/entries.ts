@@ -46,6 +46,28 @@ export function parseInput(raw: unknown): EntryInput {
 
 type Row = Omit<Entry, "tags">;
 
+/** 把搜尋字串用空白切成多個詞，每個詞都要出現（AND）。 */
+export function searchTerms(q: string | undefined): string[] {
+  return (q ?? "").split(/\s+/).filter(Boolean).slice(0, 8);
+}
+
+/** 重建一篇筆記的搜尋索引。放在寫入的同一個 batch 最後面。 */
+export function reindexStatements(db: D1Database, id: string): D1PreparedStatement[] {
+  return [
+    db.prepare(`DELETE FROM entries_fts WHERE entry_id = ?1`).bind(id),
+    db
+      .prepare(
+        `INSERT INTO entries_fts (entry_id, body, tags, keywords)
+         SELECT e.id, e.body,
+                COALESCE((SELECT group_concat(t.name, ' ') FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entry_id = e.id), ''),
+                ''
+           FROM entries e
+          WHERE e.id = ?1 AND e.deleted_at IS NULL`,
+      )
+      .bind(id),
+  ];
+}
+
 async function attachTags(db: D1Database, rows: Row[]): Promise<Entry[]> {
   if (rows.length === 0) return [];
   const { results } = await db
@@ -66,7 +88,7 @@ async function attachTags(db: D1Database, rows: Row[]): Promise<Entry[]> {
   return rows.map((r) => ({ ...r, tags: byEntry.get(r.id) ?? [] }));
 }
 
-export type ListOptions = { tag?: string; before?: string; limit?: number };
+export type ListOptions = { q?: string; tag?: string; before?: string; limit?: number };
 
 /** 依發生時間由新到舊列出。before 是上一頁最後一筆的游標（occurred_at|id）。 */
 export async function listEntries(db: D1Database, opts: ListOptions): Promise<{ entries: Entry[]; next: string | null }> {
@@ -79,6 +101,21 @@ export async function listEntries(db: D1Database, opts: ListOptions): Promise<{ 
     where.push(
       `e.id IN (SELECT et.entry_id FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE t.name = ?${args.length})`,
     );
+  }
+  for (const term of searchTerms(opts.q)) {
+    if ([...term].length >= 3) {
+      // trigram 索引至少要三個字才查得到；用雙引號包成片語，避免被當成 FTS 語法
+      args.push(`"${term.replaceAll('"', '""')}"`);
+      where.push(`e.id IN (SELECT entry_id FROM entries_fts WHERE entries_fts MATCH ?${args.length})`);
+    } else {
+      // 一兩個字（中文很常見）退回逐筆比對，個人資料量下夠快
+      args.push(`%${term.replace(/[\\%_]/g, "\\$&")}%`);
+      const n = args.length;
+      where.push(
+        `e.id IN (SELECT entry_id FROM entries_fts
+                   WHERE body LIKE ?${n} ESCAPE '\\' OR tags LIKE ?${n} ESCAPE '\\' OR keywords LIKE ?${n} ESCAPE '\\')`,
+      );
+    }
   }
   if (opts.before) {
     const sep = opts.before.lastIndexOf("|");
@@ -139,6 +176,7 @@ export async function createEntry(db: D1Database, input: EntryInput): Promise<En
       .prepare(`INSERT INTO entries (id, occurred_at, body, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)`)
       .bind(id, input.occurred_at, input.body, now),
     ...tagStatements(db, id, input.tags),
+    ...reindexStatements(db, id),
   ]);
   return (await getEntry(db, id))!;
 }
@@ -150,16 +188,19 @@ export async function updateEntry(db: D1Database, id: string, input: EntryInput)
       .prepare(`UPDATE entries SET occurred_at = ?2, body = ?3, updated_at = ?4 WHERE id = ?1`)
       .bind(id, input.occurred_at, input.body, new Date().toISOString()),
     ...tagStatements(db, id, input.tags),
+    ...reindexStatements(db, id),
   ]);
   return getEntry(db, id);
 }
 
 /** 軟刪除：只標記時間，內容與照片都保留。 */
 export async function deleteEntry(db: D1Database, id: string): Promise<boolean> {
-  const res = await db
-    .prepare(`UPDATE entries SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`)
-    .bind(id, new Date().toISOString())
-    .run();
+  const [res] = await db.batch([
+    db
+      .prepare(`UPDATE entries SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL`)
+      .bind(id, new Date().toISOString()),
+    db.prepare(`DELETE FROM entries_fts WHERE entry_id = ?1`).bind(id),
+  ]);
   return res.meta.changes > 0;
 }
 
@@ -176,4 +217,21 @@ export async function listTags(db: D1Database): Promise<{ name: string; count: n
     )
     .all<{ name: string; count: number }>();
   return results;
+}
+
+/** 整個搜尋索引重灌一次。索引與資料不同步時（例如從備份還原後）使用。 */
+export async function reindexAll(db: D1Database): Promise<number> {
+  await db.batch([
+    db.prepare(`DELETE FROM entries_fts`),
+    db.prepare(
+      `INSERT INTO entries_fts (entry_id, body, tags, keywords)
+       SELECT e.id, e.body,
+              COALESCE((SELECT group_concat(t.name, ' ') FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entry_id = e.id), ''),
+              ''
+         FROM entries e
+        WHERE e.deleted_at IS NULL`,
+    ),
+  ]);
+  const row = await db.prepare(`SELECT COUNT(*) AS n FROM entries_fts`).first<{ n: number }>();
+  return row?.n ?? 0;
 }

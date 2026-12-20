@@ -7,6 +7,7 @@ import {
   listEntries,
   listTags,
   parseInput,
+  reindexAll,
   updateEntry,
 } from "./entries";
 
@@ -24,6 +25,7 @@ app.get("/api/entries", async (c) => {
   const limit = Number(c.req.query("limit")) || undefined;
   return c.json(
     await listEntries(c.env.DB, {
+      q: c.req.query("q") || undefined,
       tag: c.req.query("tag") || undefined,
       before: c.req.query("before") || undefined,
       limit,
@@ -48,6 +50,8 @@ app.delete("/api/entries/:id", async (c) => {
 });
 
 app.get("/api/tags", async (c) => c.json({ tags: await listTags(c.env.DB) }));
+
+app.post("/api/reindex", async (c) => c.json({ indexed: await reindexAll(c.env.DB) }));
 
 app.all("/api/*", (c) => c.json({ error: "沒有這個 API" }, 404));
 
