@@ -1,7 +1,8 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "preact/hooks";
 import { forwardRef } from "preact/compat";
 import type { Entry, EntryInput, Revision, TagCount } from "./api";
-import { listRevisions, restoreRevision, uploadPhoto } from "./api";
+import { NetworkError, listRevisions, restoreRevision } from "./api";
+import { addPhoto, adopt, sync } from "./store";
 import { renderMarkdown } from "./markdown";
 import { shrinkPhoto } from "./photo";
 import { RichEditor } from "./RichEditor";
@@ -21,13 +22,12 @@ type Props = {
   onSave: (input: EntryInput) => Promise<void>; // 只負責寫入，不關對話框
   onClose: () => void;
   onDelete?: () => Promise<void>;
-  onRestored?: () => Promise<void>;
   onDraft?: (hasDraft: boolean) => void;
 };
 
 /** 寫筆記與改筆記共用的表單。 */
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { entry, knownTags, active, onSave, onClose, onDelete, onRestored, onDraft },
+  { entry, knownTags, active, onSave, onClose, onDelete, onDraft },
   ref,
 ) {
   const [body, setBody] = useState(entry?.body ?? "");
@@ -84,7 +84,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     setUploading((n) => n + images.length);
     for (const file of images) {
       try {
-        const { url } = await uploadPhoto(await shrinkPhoto(file));
+        const url = await addPhoto(await shrinkPhoto(file));
         editor.current?.insertImage(url);
       } catch (e) {
         setError(`「${file.name}」上傳失敗：${(e as Error).message}`);
@@ -166,9 +166,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     try {
       // 還沒存的改動先存起來，它才會出現在版本裡，復原後也還找得回來
       if (isDirty() && body.trim() && !(await save())) return;
+      // 舊版本存在伺服器上：先把這台還沒送出的改動送上去，再去拿
+      await sync();
       setRevisions(await listRevisions(entry.id));
     } catch (e) {
-      setError((e as Error).message);
+      setError(e instanceof NetworkError ? "舊版本存在伺服器上，連上網路才看得到。" : (e as Error).message);
     }
   };
 
@@ -186,7 +188,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       setWhenTouched(false);
       setPreviewing(null);
       setRevisions(await listRevisions(entry.id));
-      await onRestored?.();
+      await adopt(restored);
     } catch (e) {
       setError((e as Error).message);
     } finally {

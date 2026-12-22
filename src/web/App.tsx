@@ -1,62 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import * as api from "./api";
-import type { Entry, TagCount } from "./api";
+import type { Entry } from "./api";
 import { Composer } from "./Composer";
 import type { ComposerHandle } from "./Composer";
 import { EntryCard } from "./EntryCard";
 import { Lightbox } from "./Lightbox";
+import { filterEntries, tagCounts } from "./query";
+import { clearDevice, getEntry, removeEntry, saveEntry, useStore } from "./store";
+import { SyncBar } from "./SyncBar";
+
+/** 一次先畫這麼多張卡片，其餘按「看更早的」再畫 */
+const PAGE = 60;
 
 export function App() {
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [next, setNext] = useState<string | null>(null);
-  const [tags, setTags] = useState<TagCount[]>([]);
+  // 筆記都在這台裝置上，搜尋與篩選直接在本機做，離線時也一樣
+  const { entries: all, status } = useStore();
   const [query, setQuery] = useState("");
-  const [search, setSearch] = useState(""); // 停止打字一下之後才真的送出的搜尋字
+  const [search, setSearch] = useState(""); // 停止打字一下之後才真的套用的搜尋字
   const [tag, setTag] = useState("");
+  const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<string | null>(null); // 筆記 id，或 "new" 代表寫新的
   const [hasDraft, setHasDraft] = useState(false);
   const [zoomed, setZoomed] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const latest = useRef(0);
+  const [confirmingClear, setConfirmingClear] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(query.trim()), 250);
     return () => clearTimeout(timer);
   }, [query]);
+  useEffect(() => setShown(PAGE), [search, tag]);
 
-  const load = useCallback(async () => {
-    const ticket = ++latest.current;
-    setLoading(true);
-    try {
-      const [page, allTags] = await Promise.all([api.listEntries({ q: search, tag }), api.listTags()]);
-      if (ticket !== latest.current) return; // 有更新的查詢在路上，這份結果不要了
-      setEntries(page.entries);
-      setNext(page.next);
-      setTags(allTags);
-      setError("");
-    } catch (e) {
-      if (ticket === latest.current) setError((e as Error).message);
-    } finally {
-      if (ticket === latest.current) setLoading(false);
-    }
-  }, [search, tag]);
-
-  useEffect(() => void load(), [load]);
-
-  const loadMore = async () => {
-    if (!next) return;
-    setLoading(true);
-    try {
-      const page = await api.listEntries({ q: search, tag, before: next });
-      setEntries((current) => [...current, ...page.entries]);
-      setNext(page.next);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const tags = useMemo(() => tagCounts(all), [all]);
+  const matched = useMemo(() => filterEntries(all, search, tag), [all, search, tag]);
+  const entries = useMemo(() => matched.slice(0, shown), [matched, shown]);
 
   // 卡片牆：依寬度決定欄數，再把筆記輪流發到各欄，閱讀順序才會是由左到右、由新到舊
   const wall = useRef<HTMLElement>(null);
@@ -77,7 +52,8 @@ export function App() {
     return cols;
   }, [entries, columnCount]);
 
-  const editingEntry = entries.find((e) => e.id === editing);
+  // 直接跟本機資料要，不看篩選結果：編輯中的筆記就算不再符合搜尋條件，對話框也不會突然消失
+  const editingEntry = editing && editing !== "new" ? getEntry(editing) : undefined;
   const closeEditor = useCallback(() => setEditing(null), []);
   // 點對話框外面或按 Esc 時交給表單決定：既有筆記會先自動存檔
   const composer = useRef<ComposerHandle>(null);
@@ -140,11 +116,7 @@ export function App() {
         </nav>
       )}
 
-      {error && (
-        <p class="error" role="alert">
-          {error}
-        </p>
-      )}
+      <SyncBar status={status} />
 
       <main ref={wall}>
         <div class="wall">
@@ -175,18 +147,34 @@ export function App() {
           ))}
         </div>
 
-        {!loading && entries.length === 0 && !error && (
+        {status.loaded && !status.syncing && entries.length === 0 && (
           <p class="empty">{filtering ? "找不到符合的筆記。" : "還沒有筆記，寫下第一則吧。"}</p>
         )}
-        {next && (
-          <button type="button" class="ghost more" disabled={loading} onClick={() => void loadMore()}>
-            {loading ? "載入中…" : "看更早的"}
+        {matched.length > shown && (
+          <button type="button" class="ghost more" onClick={() => setShown((n) => n + PAGE)}>
+            看更早的
           </button>
         )}
       </main>
 
       <footer class="foot">
         <a href="/api/export">下載備份</a>
+        {confirmingClear ? (
+          <>
+            <button type="button" class="link danger" onClick={() => void clearDevice()}>
+              {status.pending + status.failed > 0
+                ? `確定清除（還沒同步的 ${status.pending + status.failed} 筆會不見）`
+                : "確定清除"}
+            </button>
+            <button type="button" class="link" onClick={() => setConfirmingClear(false)}>
+              取消
+            </button>
+          </>
+        ) : (
+          <button type="button" class="link" onClick={() => setConfirmingClear(true)}>
+            清除這台裝置上的資料
+          </button>
+        )}
       </footer>
 
       {/* 新筆記的表單一直留著，只是關掉時藏起來，寫到一半關掉也不會掉字 */}
@@ -197,10 +185,7 @@ export function App() {
           active={editing === "new"}
           onClose={closeEditor}
           onDraft={setHasDraft}
-          onSave={async (input) => {
-            await api.createEntry(input);
-            await load();
-          }}
+          onSave={async (input) => void (await saveEntry(null, input))}
         />
       </div>
 
@@ -213,15 +198,10 @@ export function App() {
             knownTags={tags}
             active
             onClose={closeEditor}
-            onSave={async (input) => {
-              await api.updateEntry(editingEntry.id, input);
-              await load();
-            }}
-            onRestored={load}
+            onSave={async (input) => void (await saveEntry(editingEntry.id, input))}
             onDelete={async () => {
-              await api.deleteEntry(editingEntry.id);
+              await removeEntry(editingEntry.id);
               closeEditor();
-              await load();
             }}
           />
         </div>

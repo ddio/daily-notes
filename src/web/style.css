@@ -698,3 +698,48 @@ button.expand {
 .revision-preview .primary {
   margin-top: 10px;
 }
+
+/* 同步狀態列 */
+.sync-bar {
+  margin: 10px auto 0;
+  padding: 6px 14px;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--green-soft, #cfe8d7);
+  color: var(--green-dark, #0f5636);
+  font-size: 13px;
+  text-align: center;
+}
+
+.sync-bar.offline {
+  background: #e7e9e6;
+  color: #4a524d;
+}
+
+.sync-bar.warn {
+  background: #fbe9d7;
+  color: #8a4b12;
+}
+
+/* 長得像連結的按鈕 */
+button.link {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.foot button.link {
+  margin-left: 16px;
+  color: var(--muted);
+}
+
+.foot button.link.danger {
+  color: var(--danger);
+}
