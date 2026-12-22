@@ -180,8 +180,7 @@ function photoStatements(db: D1Database, id: string, body: string): D1PreparedSt
   ];
 }
 
-export async function createEntry(db: D1Database, input: EntryInput): Promise<Entry> {
-  const id = crypto.randomUUID();
+export async function createEntry(db: D1Database, input: EntryInput, id: string = crypto.randomUUID()): Promise<Entry> {
   const now = new Date().toISOString();
   await db.batch([
     db
@@ -192,6 +191,62 @@ export async function createEntry(db: D1Database, input: EntryInput): Promise<En
     ...reindexStatements(db, id),
   ]);
   return (await getEntry(db, id))!;
+}
+
+/** 筆記 id 的格式（UUID）。離線時由瀏覽器自己產生，所以要檢查。 */
+export const ENTRY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * 有就更新、沒有就用指定的 id 新增。離線寫的筆記連上線後走這條路補送，
+ * 重送幾次結果都一樣。已經在別台裝置刪掉的回傳 "gone"，不會讓它復活。
+ */
+export async function putEntry(db: D1Database, id: string, input: EntryInput): Promise<Entry | "gone" | null> {
+  const row = await db.prepare(`SELECT deleted_at FROM entries WHERE id = ?1`).bind(id).first<{ deleted_at: string | null }>();
+  if (row) return row.deleted_at ? "gone" : updateEntry(db, id, input);
+  if (!ENTRY_ID.test(id)) return null;
+  return createEntry(db, input, id);
+}
+
+const CHANGES_PER_PAGE = 300;
+/** 游標往回留的緩衝：寫入的時間戳記比實際寫進資料庫早一點點，留一分鐘才不會漏 */
+const CURSOR_SLACK_MS = 60_000;
+
+export type Changes = { entries: Entry[]; deleted: string[]; cursor: string; more: boolean };
+
+/** 把游標拆成（時間, id）。格式是「時間|id」，沒有就從頭開始。 */
+export function parseCursor(cursor: string | undefined): [string, string] {
+  const value = cursor ?? "";
+  const sep = value.indexOf("|");
+  return sep < 0 ? [value, ""] : [value.slice(0, sep), value.slice(sep + 1)];
+}
+
+/**
+ * 從游標之後有變動的筆記（新增、修改、刪除），給各裝置同步用。
+ * 同一筆變動可能送不只一次，接收端照單全收即可。第一次同步（沒有游標）不送已刪除的。
+ */
+export async function listChanges(db: D1Database, cursor: string | undefined, now = new Date()): Promise<Changes> {
+  const [time, afterId] = parseCursor(cursor);
+  const { results } = await db
+    .prepare(
+      `SELECT id, occurred_at, body, created_at, updated_at, deleted_at, changed
+         FROM (SELECT *, MAX(updated_at, COALESCE(deleted_at, '')) AS changed FROM entries)
+        WHERE (changed, id) > (?1, ?2) ${time ? "" : "AND deleted_at IS NULL"}
+        ORDER BY changed, id
+        LIMIT ?3`,
+    )
+    .bind(time, afterId, CHANGES_PER_PAGE + 1)
+    .all<Row & { deleted_at: string | null; changed: string }>();
+
+  const more = results.length > CHANGES_PER_PAGE;
+  const page = results.slice(0, CHANGES_PER_PAGE);
+  const last = page[page.length - 1];
+  const live = page.filter((r) => !r.deleted_at).map(({ deleted_at: _d, changed: _c, ...row }) => row);
+  return {
+    entries: await attachTags(db, live),
+    deleted: page.filter((r) => r.deleted_at).map((r) => r.id),
+    cursor: more && last ? `${last.changed}|${last.id}` : `${new Date(now.getTime() - CURSOR_SLACK_MS).toISOString()}|`,
+    more,
+  };
 }
 
 /** 每篇筆記保留幾份舊版本 */

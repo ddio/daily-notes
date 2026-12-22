@@ -46,3 +46,12 @@ test("sameContent：只有真的變了才算變動", async () => {
   assert.equal(sameContent(base, { ...base, tags: ["生活"] }), false);
   assert.equal(sameContent(base, { ...base, occurred_at: "2026-12-20T04:47:00.000Z" }), false);
 });
+
+test("同步游標拆成時間與 id", async () => {
+  const { parseCursor, ENTRY_ID } = await import("../src/worker/entries.ts");
+  assert.deepEqual(parseCursor(undefined), ["", ""]);
+  assert.deepEqual(parseCursor("2026-12-22T01:02:03.000Z|"), ["2026-12-22T01:02:03.000Z", ""]);
+  assert.deepEqual(parseCursor("2026-12-22T01:02:03.000Z|abc"), ["2026-12-22T01:02:03.000Z", "abc"]);
+  assert.ok(ENTRY_ID.test(crypto.randomUUID()));
+  assert.ok(!ENTRY_ID.test("../etc"));
+});

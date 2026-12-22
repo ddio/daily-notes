@@ -9,7 +9,8 @@ import {
   listTags,
   parseInput,
   reindexAll,
-  updateEntry,
+  putEntry,
+  listChanges,
   listRevisions,
   restoreRevision,
 } from "./entries.ts";
@@ -57,9 +58,13 @@ app.post("/api/entries", async (c) => {
 
 app.put("/api/entries/:id", async (c) => {
   const input = parseInput(await c.req.json().catch(() => null));
-  const entry = await updateEntry(c.env.DB, c.req.param("id"), input);
+  const entry = await putEntry(c.env.DB, c.req.param("id"), input);
+  if (entry === "gone") return c.json({ error: "這篇筆記已經刪除了" }, 410);
   return entry ? c.json(entry) : c.json({ error: "找不到這篇筆記" }, 404);
 });
+
+// 同步：上次游標之後有變動的筆記
+app.get("/api/sync", async (c) => c.json(await listChanges(c.env.DB, c.req.query("since") || undefined)));
 
 // 舊版本：列出、復原
 app.get("/api/entries/:id/revisions", async (c) =>
