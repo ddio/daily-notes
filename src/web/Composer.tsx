@@ -60,10 +60,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const [previewing, setPreviewing] = useState<Revision | null>(null);
   const previewHtml = useMemo(() => (previewing ? renderMarkdown(previewing.body) : ""), [previewing]);
 
-  // 每次打開都把游標放到內文最後
+  // 寫新筆記：打開就把游標放到內文最後。看既有筆記：先不給游標，點了內文或其他欄位才開始編輯，
+  // 手機才不會一打開就跳出鍵盤把內容擋住
   useEffect(() => {
     if (!active) return;
-    editor.current?.focus();
+    if (!entry) editor.current?.focus();
     setConfirmingDelete(false);
   }, [active]);
 
